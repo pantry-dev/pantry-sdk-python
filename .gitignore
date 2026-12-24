@@ -1,0 +1,38 @@
+# Virtual environment (Wajib - ukuran paling besar)
+.venv/
+venv/
+env/
+ENV/
+
+# Byte-compiled / cache Python (Wajib)
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Hasil build distribusi / packaging SDK (Wajib jika pakai setuptools/hatch/uv/poetry)
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# File rahasia / kredensial lokal
+.env
+.env.*
+*.local
+
+# Cache testing & linter (pytest, mypy, ruff, coverage)
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# File sistem & editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
