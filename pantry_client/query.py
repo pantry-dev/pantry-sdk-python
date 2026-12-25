@@ -61,8 +61,6 @@ class QueryBuilder:
         if to is not None:
             self._range_count = to - frm + 1
         return self
-    def count(self):
-        return self
     def select(self, columns=None):
         return self
 
@@ -75,8 +73,6 @@ class QueryBuilder:
         self._mode = "update"
         self._payload = values
         return self
-    def upsert(self, values):
-        return self.insert(values)
     def delete(self):
         self._mode = "delete"
         return self
@@ -104,9 +100,11 @@ class QueryBuilder:
 
     def execute(self):
         if self._mode == "insert":
-            values = self._payload[0] if isinstance(self._payload, list) and self._payload else self._payload
-            created = self._http.request("POST", self._rows_path(), body=values)
-            return [created]
+            # The API creates one row per POST; a list payload is inserted row
+            # by row in order. A failure midway raises and leaves earlier rows
+            # in place (no transaction to roll back).
+            values = self._payload if isinstance(self._payload, list) else [self._payload]
+            return [self._http.request("POST", self._rows_path(), body=value) for value in values]
         if self._mode == "update":
             if self._single_id:
                 data = self._http.request("PATCH", self._rows_path("/" + urllib.parse.quote(str(self._single_id), safe="")), body=self._payload)
@@ -126,6 +124,20 @@ class QueryBuilder:
             return []
         data = self._http.request("GET", self._rows_path() + self._query_string())
         return as_list(data)["items"]
+
+    def execute_list(self):
+        """Run a select and return the full list envelope (items/total/limit/offset)."""
+        data = self._http.request("GET", self._rows_path() + self._query_string())
+        return as_list(data)
+
+    def count(self):
+        """Return the server-side total of rows matching the current filters.
+
+        The list endpoint always computes `total` over the filtered set
+        (limit/offset do not affect it), so this is one GET whose `total` is
+        returned; the page of rows in the same response is discarded.
+        """
+        return self.execute_list()["total"]
 
     # fetch* aliases (snake_case, Pythonic entry points)
     def fetch(self): return self.execute()

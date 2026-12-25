@@ -164,8 +164,11 @@ Semua kegagalan naik sebagai `PantryError` dengan atribut `.status`, `.code`,
 ## API notes
 
 - `update`/`delete` ber-filter adalah list + PATCH/DELETE per row.
-- `insert` dengan list hanya memakai elemen pertama (API membuat satu row per
-  panggilan).
+- `insert` dengan list membuat satu row per panggilan POST, berurutan; kegagalan
+  di tengah melempar error dan row sebelumnya tetap tersimpan.
+- `count()` adalah terminal: mengembalikan total server (`total` envelope)
+  untuk filter saat ini. `execute_list()` mengembalikan envelope penuh.
+- Tidak ada `upsert()`: API tidak menyediakan endpoint upsert.
 - Transport bisa diinjeksi lewat `client.http_client._transport` untuk test.
 - Jangan pakai service client di kode yang dikirim ke pengguna.
 

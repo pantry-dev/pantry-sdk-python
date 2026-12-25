@@ -69,6 +69,46 @@ class QueryTests(unittest.TestCase):
         rows = client.from_("tasks").insert({"title": "x"}).execute()
         self.assertEqual(rows[0]["_id"], "rec_9")
 
+    def test_insert_list_posts_each_row(self):
+        bodies = []
+
+        def handler(method, url, headers, body):
+            self.assertEqual(method, "POST")
+            row = json.loads(body)
+            bodies.append(row)
+            return envelope({"_id": "rec_" + row["title"], "title": row["title"]}, 201)
+
+        transport = make_transport(handler)
+        client = create_service_client("https://h/v1/projects/prj_1", "key_service")
+        client._http._transport = transport
+        rows = client.from_("tasks").insert([{"title": "a"}, {"title": "b"}]).execute()
+        self.assertEqual(bodies, [{"title": "a"}, {"title": "b"}])
+        self.assertEqual([r["title"] for r in rows], ["a", "b"])
+
+    def test_insert_empty_list_makes_no_request(self):
+        transport = make_transport(lambda m, u, h, b: envelope({"_id": "rec_x"}, 201))
+        client = create_service_client("https://h/v1/projects/prj_1", "key_service")
+        client._http._transport = transport
+        self.assertEqual(client.from_("tasks").insert([]).execute(), [])
+        self.assertEqual(transport.calls, [])
+
+    def test_count_returns_envelope_total(self):
+        def handler(method, url, headers, body):
+            return envelope({"items": [{"_id": "rec_1"}, {"_id": "rec_2"}], "total": 42, "limit": 2, "offset": 0})
+
+        transport = make_transport(handler)
+        client = create_client("https://h/v1/projects/prj_1", "key_anon")
+        client._http._transport = transport
+        self.assertEqual(client.from_("tasks").eq("done", False).limit(2).count(), 42)
+        full = client.from_("tasks").limit(2).execute_list()
+        self.assertEqual(full["total"], 42)
+        self.assertEqual(len(full["items"]), 2)
+
+    def test_no_upsert_alias(self):
+        # The API has no upsert endpoint, so the builder must not fake one.
+        client = create_client("https://h/v1/projects/prj_1", "key_anon")
+        self.assertFalse(hasattr(client.from_("tasks"), "upsert"))
+
     def test_error_envelope(self):
         transport = make_transport(lambda m, u, h, b: (403, json.dumps(
             {"request_id": "r5", "status": "error", "error": {"code": "forbidden", "message": "no"}}).encode()))
