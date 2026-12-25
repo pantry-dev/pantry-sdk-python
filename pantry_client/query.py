@@ -17,6 +17,7 @@ class QueryBuilder:
         self._http = http
         self._table = table
         self._conditions = []
+        self._group_op = "and"
         self._sorts = []
         self._range_from = None
         self._range_count = None
@@ -48,6 +49,12 @@ class QueryBuilder:
     # `in` is a keyword in Python; the JS name is kept as an alias.
     def is_(self, field, value): return self._add(field, "is", value)
     def is_not(self, field, value): return self._add(field, "isnot", value)
+
+    def or_(self):
+        """Combine every condition with OR instead of AND (flat group; the
+        API filter has no mixed AND/OR nesting)."""
+        self._group_op = "or"
+        return self
 
     # -- shaping ---------------------------------------------------------
     def order(self, field, ascending=True):
@@ -85,7 +92,7 @@ class QueryBuilder:
     def _query_string(self):
         params = {}
         if self._conditions:
-            params["filter"] = json.dumps({"op": "and", "conditions": self._conditions})
+            params["filter"] = json.dumps({"op": self._group_op, "conditions": self._conditions})
         if self._sorts:
             params["sort"] = ",".join(("-" if s["desc"] else "") + s["field"] for s in self._sorts)
         if self._range_count is not None:
@@ -150,3 +157,4 @@ class QueryBuilder:
 # `in()` cannot be a method name in Python; expose it via setattr for parity.
 setattr(QueryBuilder, "in", QueryBuilder.in_)
 setattr(QueryBuilder, "is", QueryBuilder.is_)
+setattr(QueryBuilder, "or", QueryBuilder.or_)

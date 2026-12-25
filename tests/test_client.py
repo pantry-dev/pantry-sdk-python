@@ -120,6 +120,57 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "forbidden")
 
 
+class SchemaTests(unittest.TestCase):
+    def test_or_flips_filter_group(self):
+        seen = {}
+
+        def handler(method, url, headers, body):
+            seen["url"] = url
+            return envelope({"items": [], "total": 0, "limit": 25, "offset": 0})
+
+        transport = make_transport(handler)
+        client = create_client("https://h/v1/projects/prj_1", "key_anon")
+        client._http._transport = transport
+        client.from_("tasks").eq("done", False).eq("title", "x").or_().execute()
+        import urllib.parse
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(seen["url"]).query)
+        filt = json.loads(qs["filter"][0])
+        self.assertEqual(filt["op"], "or")
+        self.assertEqual(len(filt["conditions"]), 2)
+
+    def test_collection_and_permission_methods(self):
+        calls = []
+
+        def handler(method, url, headers, body):
+            calls.append((method, url, json.loads(body) if body else None))
+            if method == "GET" and url.endswith("/collections"):
+                return envelope({"items": [{"id": "col_1", "name": "tasks", "fields": []}], "total": 1, "limit": 1, "offset": 0})
+            if method == "GET" and url.endswith("/permissions"):
+                return envelope({"items": [{"subject_type": "anon", "subject_id": "*", "actions": ["read"]}], "total": 1, "limit": 1, "offset": 0})
+            return envelope({"id": "col_1", "name": "tasks", "fields": [{"name": "title", "type": "string"}]})
+
+        transport = make_transport(handler)
+        client = create_service_client("https://h/v1/projects/prj_1", "key_service")
+        client._http._transport = transport
+
+        self.assertEqual(client.list_collections()[0]["name"], "tasks")
+        client.create_collection("tasks", [{"name": "title", "type": "string", "required": True}])
+        self.assertEqual(calls[1][0], "POST")
+        self.assertEqual(calls[1][2], {"name": "tasks", "fields": [{"name": "title", "type": "string", "required": True}]})
+        client.add_field("tasks", {"name": "done", "type": "boolean"})
+        self.assertIn("/collections/tasks/fields", calls[2][1])
+        client.delete_collection("tasks")
+        self.assertEqual(calls[3][0], "DELETE")
+
+        self.assertEqual(client.list_permissions("tasks")[0]["subject_type"], "anon")
+        client.set_permissions("tasks", "anon", actions=["read"])
+        self.assertEqual(calls[5][0], "PUT")
+        self.assertEqual(calls[5][2], {"subject_type": "anon", "subject_id": "*", "actions": ["read"]})
+        client.delete_permissions("tasks", "anon")
+        self.assertEqual(calls[6][0], "DELETE")
+        self.assertEqual(calls[6][2], {"subject_type": "anon", "subject_id": "*"})
+
+
 class AuthTests(unittest.TestCase):
     def test_sign_in_emits_token(self):
         seen = {}

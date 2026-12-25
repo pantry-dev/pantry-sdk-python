@@ -88,6 +88,22 @@ Batasan:
 Policy server tetap berlaku: tanpa grant, anon/user tetap mendapat 401/403 dan
 row filter ditegakkan di server.
 
+## Schema & permissions (service client)
+
+Method bertipe untuk schema dan grant collection (server menolak anon key):
+
+```python
+service.create_collection("notes", [{"name": "body", "type": "string", "required": True}])
+service.add_field("notes", {"name": "pinned", "type": "boolean"})
+collections = service.list_collections()
+service.set_permissions("notes", "anon", actions=["read"])  # using/check opsional
+service.delete_permissions("notes", "anon")  # subject_id tersimpan "*"
+service.delete_collection("notes")
+```
+
+Filter builder menggabungkan semua kondisi dengan AND, atau OR setelah
+`.or_()`. API hanya punya satu grup datar (tanpa AND/OR campuran).
+
 ## SQL read-only untuk service client
 
 ```python
