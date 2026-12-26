@@ -45,13 +45,20 @@ class RealtimeChannel:
             params["event"] = event
         if self.client_id:
             params["client"] = self.client_id
+        # Headers below are the primary credential transport; the query
+        # fallback keeps behaviour identical to the JS SDK. The server only
+        # honours a client key from the query string.
+        if self._http.api_key:
+            params["key"] = self._http.api_key
+        token = self._http._token()
+        if token:
+            params["access_token"] = token
         url = self._http.project_url("realtime", "/subscribe") + "?" + urllib.parse.urlencode(params)
         if not hasattr(urllib.request, "urlopen"):
             raise PantryError("SSE unavailable", status=0)
         req = urllib.request.Request(url, method="GET")
         if self._http.api_key:
             req.add_header("X-Pantry-Key", self._http.api_key)
-        token = self._http._token()
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         with urllib.request.urlopen(req) as resp:
